@@ -1,0 +1,1738 @@
+# =============================================================================
+# glm_models.yml
+#
+# FEAT/design settings: defaults follow the Tiger preregistration and live in
+# code/04_glm/utils/glm_settings.R (50 s high-pass, no temporal derivatives,
+# 5 mm smoothing, no FEAT registration, named contrasts only, EVs without usable
+# events omitted per run, no first-level post-stats). A model overrides any of
+# them with an `fsl:` block. The legacy models below carry `fsl: *legacy_fsl`,
+# which restores exactly what they were built with.
+# =============================================================================
+legacy_fsl_settings: &legacy_fsl
+  hpf_cutoff_s: 128
+  temporal_derivatives: true
+  smoothing_mm: 5
+  registration: template
+  identity_contrasts: true
+  omit_empty_evs: false
+  poststats: true
+
+models:
+# ----------------------------- Main GLM Models ----------------------------- #
+# =============================================================================
+# Eight model blocks to append inside the existing top-level `models:` mapping
+# of glm_models.yml. Indentation is 2 spaces, matching sanity_check.
+#
+# TWO SETS, IDENTICAL EXCEPT FOR THREE DURATIONS
+# ---------------------------------------------------------------------------
+#   glm0X_*              slide timings ("what we run now"):
+#                          cue 0, outcome 0, total feedback 0   (impulses)
+#   glm0X_*_mumford_sug  actual event durations (Mumford 2025 "Saturated"):
+#                          cue 3, outcome 3, total feedback 1.5 (boxcars)
+#
+# Everything else is the same in both: choice = RT boxcar, spin = measured
+# spin duration, rating screens = 3.5 s.
+#
+# ONSET COLUMNS (from the Keys page, all verified against
+# a pilot participant's PsychoPy log file)
+# ---------------------------------------------------------------------------
+#   A  pie_chart_with_values.started               cue                153 trials
+#   B  choise_gamble.started                       choice screen      153
+#   C  choise_gamble.rt                            choice duration
+#   D  background_spinning_wheel.started           spin               107 (gamble only)
+#   E  backgroung_outcome_routine.started - background_spinning_wheel.started
+#                                                  spin duration, 0.70-4.26 s
+#      (note: "backgroung" is the real column spelling; identical to
+#       animation_outcome_routine.started)
+#   F  animation_outcome_routine.started           outcome            107
+#   I  feedback_total_outcome.started              total feedback     107
+#   G  background_excitement_routine.started       excitement screen   51 (17/run)
+#   H  background_frustration_routine.started      frustration screen  51
+#   K  background_control_routine.started          control screen       6 (2/run)
+#
+# CONVENTIONS
+# ---------------------------------------------------------------------------
+# * Every parametric modulator has a constant at the SAME onset AND duration.
+# * scale: true  -> demean within run, after filtering and NA-dropping
+#   (make_regressors_from_yaml.R default). Add scale_method: zscore per EV if
+#   you want run-SD scaling instead.
+# * Split EVs (GLM 2/3/4) are centred WITHIN SPLIT, by design.
+# * Pass/reject trials have no spin, outcome or total-feedback row in the log,
+#   so those EVs drop them automatically. No filter needed for that.
+# * SIGN FLIPS. The schema cannot express abs() or negation, so |Skew| and
+#   |loss| are written as the raw column and recovered in the contrasts block:
+#     - within Skew < 0 trials, raw Skew = -|Skew|
+#     - within gainsThisRound < 0 trials, raw gain = -|loss|
+#   The identity cope for those two EVs therefore has the OPPOSITE sign to the
+#   quantity of interest. Use the named contrasts, not the identity cope.
+# * GLM 3: trials with Skew exactly 0 satisfy neither > 0 nor < 0 and are
+#   dropped from the cue regressors (1 such trial in the pilot participant). Their choice, spin,
+#   outcome and rating rows are unaffected.
+# * GLM 4: a gamble whose outcome is exactly 0 would satisfy neither filter and
+#   its outcome event would go unmodelled. None occur in the pilot participant; worth a check
+#   across subjects.
+# * control_pm has only 2 events per run. If a run's two control ratings are
+#   equal, center_strength() warns and writes an all-zero column.
+# * total_feedback_gainstotal is cumulative and will be strongly attenuated by
+#   the high-pass filter. Kept deliberately, pending the cVIF / HPF checks.
+# =============================================================================
+
+
+# ############################################################################
+# SET 1 - SLIDE TIMINGS (cue 0, outcome 0, total feedback 0)
+# ############################################################################
+
+  # ---------------------------------------------------------
+  # GLM 1 - Moment encoding at the cue (baseline)
+  # ---------------------------------------------------------
+  glm01_moments_cue:
+    description: "Moments at cue (EV, sd, signed Skew) as PMs on one cue regressor; outcome magnitude PM; total feedback gainsTotal PM; three rating screens each with constant + PM. Slide timings: cue/outcome/total feedback modelled as impulses."
+    task: "SkewedGambling"
+    fsl: *legacy_fsl   # settings these designs were built with (see utils/glm_settings.R)
+
+    evs:
+      # ---- Cue (A) ----
+      - name: cue_constant
+        onset: pie_chart_with_values.started
+        duration: 0
+        value: 1
+        scale: false
+
+      - name: cue_ev
+        onset: pie_chart_with_values.started
+        duration: 0
+        value: EV
+        scale: true
+
+      - name: cue_sd
+        onset: pie_chart_with_values.started
+        duration: 0
+        value: sd
+        scale: true
+
+      - name: cue_skew
+        onset: pie_chart_with_values.started
+        duration: 0
+        value: Skew
+        scale: true
+
+      # ---- Choice (B, boxcar = RT C). Strength 1 on all 153 trials. ----
+      - name: choice_constant
+        onset: choise_gamble.started
+        duration: choise_gamble.rt
+        value: 1
+        scale: false
+
+      # ---- Spin / anticipation (D, duration E) ----
+      - name: spin_constant
+        onset: background_spinning_wheel.started
+        duration: "backgroung_outcome_routine.started - background_spinning_wheel.started"
+        value: 1
+        scale: false
+
+      # ---- Outcome (F) ----
+      - name: outcome_constant
+        onset: animation_outcome_routine.started
+        duration: 0
+        value: 1
+        scale: false
+
+      - name: outcome_magnitude
+        onset: animation_outcome_routine.started
+        duration: 0
+        value: gainsThisRound
+        scale: true
+
+      # ---- Total feedback (I) ----
+      - name: total_feedback_constant
+        onset: feedback_total_outcome.started
+        duration: 0
+        value: 1
+        scale: false
+
+      - name: total_feedback_gainstotal
+        onset: feedback_total_outcome.started
+        duration: 0
+        value: gainsTotal
+        scale: true
+
+      # ---- Excitement screen (G) ----
+      - name: excitement_constant
+        onset: background_excitement_routine.started
+        duration: 3.5
+        value: 1
+        scale: false
+
+      - name: excitement_pm
+        onset: background_excitement_routine.started
+        duration: 3.5
+        value: Excitement_Rating
+        scale: true
+
+      # ---- Frustration screen (H) ----
+      - name: frustration_constant
+        onset: background_frustration_routine.started
+        duration: 3.5
+        value: 1
+        scale: false
+
+      - name: frustration_pm
+        onset: background_frustration_routine.started
+        duration: 3.5
+        value: frustration_Rating
+        scale: true
+
+      # ---- Control screen (K) ----
+      - name: control_constant
+        onset: background_control_routine.started
+        duration: 3.5
+        value: 1
+        scale: false
+
+      - name: control_pm
+        onset: background_control_routine.started
+        duration: 3.5
+        value: contrlo_Rating
+        scale: true
+
+
+  # ---------------------------------------------------------
+  # GLM 2 - Moments split by choice (accept / reject)
+  # ---------------------------------------------------------
+  glm02_moments_by_choice:
+    description: "As GLM 1 but the cue is split into accepted and rejected trials, with EV/sd/Skew estimated within each. Slide timings."
+    task: "SkewedGambling"
+    fsl: *legacy_fsl   # settings these designs were built with (see utils/glm_settings.R)
+
+    evs:
+      # ---- Cue, ACCEPTED (gamble_or_not == 1) ----
+      - name: cue_accept_constant
+        onset: pie_chart_with_values.started
+        duration: 0
+        value: 1
+        scale: false
+        filter: {column: gamble_or_not, condition: "==", threshold: 1}
+
+      - name: cue_accept_ev
+        onset: pie_chart_with_values.started
+        duration: 0
+        value: EV
+        scale: true
+        filter: {column: gamble_or_not, condition: "==", threshold: 1}
+
+      - name: cue_accept_sd
+        onset: pie_chart_with_values.started
+        duration: 0
+        value: sd
+        scale: true
+        filter: {column: gamble_or_not, condition: "==", threshold: 1}
+
+      - name: cue_accept_skew
+        onset: pie_chart_with_values.started
+        duration: 0
+        value: Skew
+        scale: true
+        filter: {column: gamble_or_not, condition: "==", threshold: 1}
+
+      # ---- Cue, REJECTED (gamble_or_not == 0) ----
+      - name: cue_reject_constant
+        onset: pie_chart_with_values.started
+        duration: 0
+        value: 1
+        scale: false
+        filter: {column: gamble_or_not, condition: "==", threshold: 0}
+
+      - name: cue_reject_ev
+        onset: pie_chart_with_values.started
+        duration: 0
+        value: EV
+        scale: true
+        filter: {column: gamble_or_not, condition: "==", threshold: 0}
+
+      - name: cue_reject_sd
+        onset: pie_chart_with_values.started
+        duration: 0
+        value: sd
+        scale: true
+        filter: {column: gamble_or_not, condition: "==", threshold: 0}
+
+      - name: cue_reject_skew
+        onset: pie_chart_with_values.started
+        duration: 0
+        value: Skew
+        scale: true
+        filter: {column: gamble_or_not, condition: "==", threshold: 0}
+
+      # ---- Shared block ----
+      - name: choice_constant
+        onset: choise_gamble.started
+        duration: choise_gamble.rt
+        value: 1
+        scale: false
+
+      - name: spin_constant
+        onset: background_spinning_wheel.started
+        duration: "backgroung_outcome_routine.started - background_spinning_wheel.started"
+        value: 1
+        scale: false
+
+      - name: outcome_constant
+        onset: animation_outcome_routine.started
+        duration: 0
+        value: 1
+        scale: false
+
+      - name: outcome_magnitude
+        onset: animation_outcome_routine.started
+        duration: 0
+        value: gainsThisRound
+        scale: true
+
+      - name: total_feedback_constant
+        onset: feedback_total_outcome.started
+        duration: 0
+        value: 1
+        scale: false
+
+      - name: total_feedback_gainstotal
+        onset: feedback_total_outcome.started
+        duration: 0
+        value: gainsTotal
+        scale: true
+
+      - name: excitement_constant
+        onset: background_excitement_routine.started
+        duration: 3.5
+        value: 1
+        scale: false
+
+      - name: excitement_pm
+        onset: background_excitement_routine.started
+        duration: 3.5
+        value: Excitement_Rating
+        scale: true
+
+      - name: frustration_constant
+        onset: background_frustration_routine.started
+        duration: 3.5
+        value: 1
+        scale: false
+
+      - name: frustration_pm
+        onset: background_frustration_routine.started
+        duration: 3.5
+        value: frustration_Rating
+        scale: true
+
+      - name: control_constant
+        onset: background_control_routine.started
+        duration: 3.5
+        value: 1
+        scale: false
+
+      - name: control_pm
+        onset: background_control_routine.started
+        duration: 3.5
+        value: contrlo_Rating
+        scale: true
+
+    contrasts:
+      - name: cue_accept_gt_reject
+        weights: { cue_accept_constant: 1, cue_reject_constant: -1 }
+      - name: ev_accept_gt_reject
+        weights: { cue_accept_ev: 1, cue_reject_ev: -1 }
+      - name: sd_accept_gt_reject
+        weights: { cue_accept_sd: 1, cue_reject_sd: -1 }
+      - name: skew_accept_gt_reject
+        weights: { cue_accept_skew: 1, cue_reject_skew: -1 }
+
+
+  # ---------------------------------------------------------
+  # GLM 3 - Moments split by skew sign
+  # cue_skewneg_absskew carries raw Skew, i.e. -|Skew|. Its identity cope has
+  # the wrong sign for |Skew|; use absskew_neg below.
+  # ---------------------------------------------------------
+  glm03_moments_by_skew_sign:
+    description: "As GLM 1 but the cue is split by skew sign, with EV/sd/|Skew| estimated within each. Slide timings. See sign-flip note for the negative-skew |Skew| regressor."
+    task: "SkewedGambling"
+    fsl: *legacy_fsl   # settings these designs were built with (see utils/glm_settings.R)
+
+    evs:
+      # ---- Cue, POSITIVE skew (Skew > 0) ----
+      - name: cue_skewpos_constant
+        onset: pie_chart_with_values.started
+        duration: 0
+        value: 1
+        scale: false
+        filter: {column: Skew, condition: ">", threshold: 0}
+
+      - name: cue_skewpos_ev
+        onset: pie_chart_with_values.started
+        duration: 0
+        value: EV
+        scale: true
+        filter: {column: Skew, condition: ">", threshold: 0}
+
+      - name: cue_skewpos_sd
+        onset: pie_chart_with_values.started
+        duration: 0
+        value: sd
+        scale: true
+        filter: {column: Skew, condition: ">", threshold: 0}
+
+      - name: cue_skewpos_absskew
+        onset: pie_chart_with_values.started
+        duration: 0
+        value: Skew
+        scale: true
+        filter: {column: Skew, condition: ">", threshold: 0}
+
+      # ---- Cue, NEGATIVE skew (Skew < 0) ----
+      - name: cue_skewneg_constant
+        onset: pie_chart_with_values.started
+        duration: 0
+        value: 1
+        scale: false
+        filter: {column: Skew, condition: "<", threshold: 0}
+
+      - name: cue_skewneg_ev
+        onset: pie_chart_with_values.started
+        duration: 0
+        value: EV
+        scale: true
+        filter: {column: Skew, condition: "<", threshold: 0}
+
+      - name: cue_skewneg_sd
+        onset: pie_chart_with_values.started
+        duration: 0
+        value: sd
+        scale: true
+        filter: {column: Skew, condition: "<", threshold: 0}
+
+      # SIGN-FLIPPED: raw Skew here equals -|Skew|
+      - name: cue_skewneg_absskew
+        onset: pie_chart_with_values.started
+        duration: 0
+        value: Skew
+        scale: true
+        filter: {column: Skew, condition: "<", threshold: 0}
+
+      # ---- Shared block ----
+      - name: choice_constant
+        onset: choise_gamble.started
+        duration: choise_gamble.rt
+        value: 1
+        scale: false
+
+      - name: spin_constant
+        onset: background_spinning_wheel.started
+        duration: "backgroung_outcome_routine.started - background_spinning_wheel.started"
+        value: 1
+        scale: false
+
+      - name: outcome_constant
+        onset: animation_outcome_routine.started
+        duration: 0
+        value: 1
+        scale: false
+
+      - name: outcome_magnitude
+        onset: animation_outcome_routine.started
+        duration: 0
+        value: gainsThisRound
+        scale: true
+
+      - name: total_feedback_constant
+        onset: feedback_total_outcome.started
+        duration: 0
+        value: 1
+        scale: false
+
+      - name: total_feedback_gainstotal
+        onset: feedback_total_outcome.started
+        duration: 0
+        value: gainsTotal
+        scale: true
+
+      - name: excitement_constant
+        onset: background_excitement_routine.started
+        duration: 3.5
+        value: 1
+        scale: false
+
+      - name: excitement_pm
+        onset: background_excitement_routine.started
+        duration: 3.5
+        value: Excitement_Rating
+        scale: true
+
+      - name: frustration_constant
+        onset: background_frustration_routine.started
+        duration: 3.5
+        value: 1
+        scale: false
+
+      - name: frustration_pm
+        onset: background_frustration_routine.started
+        duration: 3.5
+        value: frustration_Rating
+        scale: true
+
+      - name: control_constant
+        onset: background_control_routine.started
+        duration: 3.5
+        value: 1
+        scale: false
+
+      - name: control_pm
+        onset: background_control_routine.started
+        duration: 3.5
+        value: contrlo_Rating
+        scale: true
+
+    contrasts:
+      # Positive- vs negative-skew gambles:  beta_cue,+ - beta_cue,-
+      - name: cue_skewpos_gt_skewneg
+        weights: { cue_skewpos_constant: 1, cue_skewneg_constant: -1 }
+      # |Skew| within positive-skew trials:  beta_|Sk|,+
+      #   (raw Skew = +|Skew| here, so weight is +1)
+      - name: absskew_pos
+        weights: { cue_skewpos_absskew: 1 }
+      # |Skew| within negative-skew trials:  beta_|Sk|,-
+      #   (raw Skew = -|Skew| here, so weight is -1 to undo the flip)
+      - name: absskew_neg
+        weights: { cue_skewneg_absskew: -1 }
+      # |Skew| x skew sign:  beta_|Sk|,+ - beta_|Sk|,-  =  a - (-n)  =  a + n
+      - name: absskew_pos_gt_neg
+        weights: { cue_skewpos_absskew: 1, cue_skewneg_absskew: 1 }
+      # EV x skew sign:  beta_EV,+ - beta_EV,-
+      - name: ev_skewpos_gt_skewneg
+        weights: { cue_skewpos_ev: 1, cue_skewneg_ev: -1 }
+      # SD x skew sign:  beta_SD,+ - beta_SD,-
+      - name: sd_skewpos_gt_skewneg
+        weights: { cue_skewpos_sd: 1, cue_skewneg_sd: -1 }
+
+
+  # ---------------------------------------------------------
+  # GLM 4 - Outcome split by valence (win / loss)
+  # outcome_loss_magnitude carries raw gainsThisRound, i.e. -|loss|. Its
+  # identity cope has the wrong sign for loss magnitude; use loss_magnitude_abs.
+  # ---------------------------------------------------------
+  glm04_outcome_by_valence:
+    description: "As GLM 1 but the outcome is split into wins and losses, with outcome magnitude estimated within each. Slide timings. See sign-flip note for the loss magnitude regressor."
+    task: "SkewedGambling"
+    fsl: *legacy_fsl   # settings these designs were built with (see utils/glm_settings.R)
+
+    evs:
+      # ---- Cue (A) ----
+      - name: cue_constant
+        onset: pie_chart_with_values.started
+        duration: 0
+        value: 1
+        scale: false
+
+      - name: cue_ev
+        onset: pie_chart_with_values.started
+        duration: 0
+        value: EV
+        scale: true
+
+      - name: cue_sd
+        onset: pie_chart_with_values.started
+        duration: 0
+        value: sd
+        scale: true
+
+      - name: cue_skew
+        onset: pie_chart_with_values.started
+        duration: 0
+        value: Skew
+        scale: true
+
+      - name: choice_constant
+        onset: choise_gamble.started
+        duration: choise_gamble.rt
+        value: 1
+        scale: false
+
+      - name: spin_constant
+        onset: background_spinning_wheel.started
+        duration: "backgroung_outcome_routine.started - background_spinning_wheel.started"
+        value: 1
+        scale: false
+
+      # ---- Outcome, WINS (gainsThisRound > 0) ----
+      - name: outcome_win_constant
+        onset: animation_outcome_routine.started
+        duration: 0
+        value: 1
+        scale: false
+        filter: {column: gainsThisRound, condition: ">", threshold: 0}
+
+      - name: outcome_win_magnitude
+        onset: animation_outcome_routine.started
+        duration: 0
+        value: gainsThisRound
+        scale: true
+        filter: {column: gainsThisRound, condition: ">", threshold: 0}
+
+      # ---- Outcome, LOSSES (gainsThisRound < 0) ----
+      - name: outcome_loss_constant
+        onset: animation_outcome_routine.started
+        duration: 0
+        value: 1
+        scale: false
+        filter: {column: gainsThisRound, condition: "<", threshold: 0}
+
+      # SIGN-FLIPPED: raw gainsThisRound here equals -|loss|
+      - name: outcome_loss_magnitude
+        onset: animation_outcome_routine.started
+        duration: 0
+        value: gainsThisRound
+        scale: true
+        filter: {column: gainsThisRound, condition: "<", threshold: 0}
+
+      # ---- Shared block ----
+      - name: total_feedback_constant
+        onset: feedback_total_outcome.started
+        duration: 0
+        value: 1
+        scale: false
+
+      - name: total_feedback_gainstotal
+        onset: feedback_total_outcome.started
+        duration: 0
+        value: gainsTotal
+        scale: true
+
+      - name: excitement_constant
+        onset: background_excitement_routine.started
+        duration: 3.5
+        value: 1
+        scale: false
+
+      - name: excitement_pm
+        onset: background_excitement_routine.started
+        duration: 3.5
+        value: Excitement_Rating
+        scale: true
+
+      - name: frustration_constant
+        onset: background_frustration_routine.started
+        duration: 3.5
+        value: 1
+        scale: false
+
+      - name: frustration_pm
+        onset: background_frustration_routine.started
+        duration: 3.5
+        value: frustration_Rating
+        scale: true
+
+      - name: control_constant
+        onset: background_control_routine.started
+        duration: 3.5
+        value: 1
+        scale: false
+
+      - name: control_pm
+        onset: background_control_routine.started
+        duration: 3.5
+        value: contrlo_Rating
+        scale: true
+
+    contrasts:
+      # Win vs loss:  beta_out,w - beta_out,l
+      - name: outcome_win_gt_loss
+        weights: { outcome_win_constant: 1, outcome_loss_constant: -1 }
+      # Magnitude on wins:  beta_M,w
+      #   (raw gain = +|win| here, so weight is +1)
+      - name: magnitude_win
+        weights: { outcome_win_magnitude: 1 }
+      # Magnitude on losses:  beta_M,l
+      #   (raw gain = -|loss| here, so weight is -1 to undo the flip)
+      - name: magnitude_loss
+        weights: { outcome_loss_magnitude: -1 }
+      # Magnitude x valence:  beta_M,w - beta_M,l  =  w - (-l)  =  w + l
+      - name: magnitude_win_gt_loss
+        weights: { outcome_win_magnitude: 1, outcome_loss_magnitude: 1 }
+
+
+# ############################################################################
+# SET 2 - ACTUAL DURATIONS / MUMFORD "SATURATED" STYLE
+#   cue 3 s, outcome 3 s, total feedback 1.5 s. Everything else identical.
+# ############################################################################
+
+  # ---------------------------------------------------------
+  # GLM 1 (actual durations)
+  # ---------------------------------------------------------
+  glm01_moments_cue_mumford_sug:
+    description: "GLM 1 with boxcars at the true event durations (cue 3 s, outcome 3 s, total feedback 1.5 s), per Mumford et al. 2025 Saturated-model recommendation."
+    task: "SkewedGambling"
+    fsl: *legacy_fsl   # settings these designs were built with (see utils/glm_settings.R)
+
+    evs:
+      - name: cue_constant
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: 1
+        scale: false
+
+      - name: cue_ev
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: EV
+        scale: true
+
+      - name: cue_sd
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: sd
+        scale: true
+
+      - name: cue_skew
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: Skew
+        scale: true
+
+      - name: choice_constant
+        onset: choise_gamble.started
+        duration: choise_gamble.rt
+        value: 1
+        scale: false
+
+      - name: spin_constant
+        onset: background_spinning_wheel.started
+        duration: "backgroung_outcome_routine.started - background_spinning_wheel.started"
+        value: 1
+        scale: false
+
+      - name: outcome_constant
+        onset: animation_outcome_routine.started
+        duration: 3
+        value: 1
+        scale: false
+
+      - name: outcome_magnitude
+        onset: animation_outcome_routine.started
+        duration: 3
+        value: gainsThisRound
+        scale: true
+
+      - name: total_feedback_constant
+        onset: feedback_total_outcome.started
+        duration: 1.5
+        value: 1
+        scale: false
+
+      - name: total_feedback_gainstotal
+        onset: feedback_total_outcome.started
+        duration: 1.5
+        value: gainsTotal
+        scale: true
+
+      - name: excitement_constant
+        onset: background_excitement_routine.started
+        duration: 3.5
+        value: 1
+        scale: false
+
+      - name: excitement_pm
+        onset: background_excitement_routine.started
+        duration: 3.5
+        value: Excitement_Rating
+        scale: true
+
+      - name: frustration_constant
+        onset: background_frustration_routine.started
+        duration: 3.5
+        value: 1
+        scale: false
+
+      - name: frustration_pm
+        onset: background_frustration_routine.started
+        duration: 3.5
+        value: frustration_Rating
+        scale: true
+
+      - name: control_constant
+        onset: background_control_routine.started
+        duration: 3.5
+        value: 1
+        scale: false
+
+      - name: control_pm
+        onset: background_control_routine.started
+        duration: 3.5
+        value: contrlo_Rating
+        scale: true
+
+
+  # ---------------------------------------------------------
+  # GLM 2 (actual durations)
+  # ---------------------------------------------------------
+  glm02_moments_by_choice_mumford_sug:
+    description: "GLM 2 (cue split by accept/reject) with boxcars at the true event durations."
+    task: "SkewedGambling"
+    fsl: *legacy_fsl   # settings these designs were built with (see utils/glm_settings.R)
+
+    evs:
+      - name: cue_accept_constant
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: 1
+        scale: false
+        filter: {column: gamble_or_not, condition: "==", threshold: 1}
+
+      - name: cue_accept_ev
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: EV
+        scale: true
+        filter: {column: gamble_or_not, condition: "==", threshold: 1}
+
+      - name: cue_accept_sd
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: sd
+        scale: true
+        filter: {column: gamble_or_not, condition: "==", threshold: 1}
+
+      - name: cue_accept_skew
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: Skew
+        scale: true
+        filter: {column: gamble_or_not, condition: "==", threshold: 1}
+
+      - name: cue_reject_constant
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: 1
+        scale: false
+        filter: {column: gamble_or_not, condition: "==", threshold: 0}
+
+      - name: cue_reject_ev
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: EV
+        scale: true
+        filter: {column: gamble_or_not, condition: "==", threshold: 0}
+
+      - name: cue_reject_sd
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: sd
+        scale: true
+        filter: {column: gamble_or_not, condition: "==", threshold: 0}
+
+      - name: cue_reject_skew
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: Skew
+        scale: true
+        filter: {column: gamble_or_not, condition: "==", threshold: 0}
+
+      - name: choice_constant
+        onset: choise_gamble.started
+        duration: choise_gamble.rt
+        value: 1
+        scale: false
+
+      - name: spin_constant
+        onset: background_spinning_wheel.started
+        duration: "backgroung_outcome_routine.started - background_spinning_wheel.started"
+        value: 1
+        scale: false
+
+      - name: outcome_constant
+        onset: animation_outcome_routine.started
+        duration: 3
+        value: 1
+        scale: false
+
+      - name: outcome_magnitude
+        onset: animation_outcome_routine.started
+        duration: 3
+        value: gainsThisRound
+        scale: true
+
+      - name: total_feedback_constant
+        onset: feedback_total_outcome.started
+        duration: 1.5
+        value: 1
+        scale: false
+
+      - name: total_feedback_gainstotal
+        onset: feedback_total_outcome.started
+        duration: 1.5
+        value: gainsTotal
+        scale: true
+
+      - name: excitement_constant
+        onset: background_excitement_routine.started
+        duration: 3.5
+        value: 1
+        scale: false
+
+      - name: excitement_pm
+        onset: background_excitement_routine.started
+        duration: 3.5
+        value: Excitement_Rating
+        scale: true
+
+      - name: frustration_constant
+        onset: background_frustration_routine.started
+        duration: 3.5
+        value: 1
+        scale: false
+
+      - name: frustration_pm
+        onset: background_frustration_routine.started
+        duration: 3.5
+        value: frustration_Rating
+        scale: true
+
+      - name: control_constant
+        onset: background_control_routine.started
+        duration: 3.5
+        value: 1
+        scale: false
+
+      - name: control_pm
+        onset: background_control_routine.started
+        duration: 3.5
+        value: contrlo_Rating
+        scale: true
+
+    contrasts:
+      - name: cue_accept_gt_reject
+        weights: { cue_accept_constant: 1, cue_reject_constant: -1 }
+      - name: ev_accept_gt_reject
+        weights: { cue_accept_ev: 1, cue_reject_ev: -1 }
+      - name: sd_accept_gt_reject
+        weights: { cue_accept_sd: 1, cue_reject_sd: -1 }
+      - name: skew_accept_gt_reject
+        weights: { cue_accept_skew: 1, cue_reject_skew: -1 }
+
+
+  # ---------------------------------------------------------
+  # GLM 3 (actual durations)
+  # ---------------------------------------------------------
+  glm03_moments_by_skew_sign_mumford_sug:
+    description: "GLM 3 (cue split by skew sign) with boxcars at the true event durations. See sign-flip note for the negative-skew |Skew| regressor."
+    task: "SkewedGambling"
+    fsl: *legacy_fsl   # settings these designs were built with (see utils/glm_settings.R)
+
+    evs:
+      - name: cue_skewpos_constant
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: 1
+        scale: false
+        filter: {column: Skew, condition: ">", threshold: 0}
+
+      - name: cue_skewpos_ev
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: EV
+        scale: true
+        filter: {column: Skew, condition: ">", threshold: 0}
+
+      - name: cue_skewpos_sd
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: sd
+        scale: true
+        filter: {column: Skew, condition: ">", threshold: 0}
+
+      - name: cue_skewpos_absskew
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: Skew
+        scale: true
+        filter: {column: Skew, condition: ">", threshold: 0}
+
+      - name: cue_skewneg_constant
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: 1
+        scale: false
+        filter: {column: Skew, condition: "<", threshold: 0}
+
+      - name: cue_skewneg_ev
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: EV
+        scale: true
+        filter: {column: Skew, condition: "<", threshold: 0}
+
+      - name: cue_skewneg_sd
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: sd
+        scale: true
+        filter: {column: Skew, condition: "<", threshold: 0}
+
+      # SIGN-FLIPPED: raw Skew here equals -|Skew|
+      - name: cue_skewneg_absskew
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: Skew
+        scale: true
+        filter: {column: Skew, condition: "<", threshold: 0}
+
+      - name: choice_constant
+        onset: choise_gamble.started
+        duration: choise_gamble.rt
+        value: 1
+        scale: false
+
+      - name: spin_constant
+        onset: background_spinning_wheel.started
+        duration: "backgroung_outcome_routine.started - background_spinning_wheel.started"
+        value: 1
+        scale: false
+
+      - name: outcome_constant
+        onset: animation_outcome_routine.started
+        duration: 3
+        value: 1
+        scale: false
+
+      - name: outcome_magnitude
+        onset: animation_outcome_routine.started
+        duration: 3
+        value: gainsThisRound
+        scale: true
+
+      - name: total_feedback_constant
+        onset: feedback_total_outcome.started
+        duration: 1.5
+        value: 1
+        scale: false
+
+      - name: total_feedback_gainstotal
+        onset: feedback_total_outcome.started
+        duration: 1.5
+        value: gainsTotal
+        scale: true
+
+      - name: excitement_constant
+        onset: background_excitement_routine.started
+        duration: 3.5
+        value: 1
+        scale: false
+
+      - name: excitement_pm
+        onset: background_excitement_routine.started
+        duration: 3.5
+        value: Excitement_Rating
+        scale: true
+
+      - name: frustration_constant
+        onset: background_frustration_routine.started
+        duration: 3.5
+        value: 1
+        scale: false
+
+      - name: frustration_pm
+        onset: background_frustration_routine.started
+        duration: 3.5
+        value: frustration_Rating
+        scale: true
+
+      - name: control_constant
+        onset: background_control_routine.started
+        duration: 3.5
+        value: 1
+        scale: false
+
+      - name: control_pm
+        onset: background_control_routine.started
+        duration: 3.5
+        value: contrlo_Rating
+        scale: true
+
+    contrasts:
+      - name: cue_skewpos_gt_skewneg
+        weights: { cue_skewpos_constant: 1, cue_skewneg_constant: -1 }
+      - name: absskew_pos
+        weights: { cue_skewpos_absskew: 1 }
+      # weight -1 undoes the sign flip: raw Skew = -|Skew| in this split
+      - name: absskew_neg
+        weights: { cue_skewneg_absskew: -1 }
+      - name: absskew_pos_gt_neg
+        weights: { cue_skewpos_absskew: 1, cue_skewneg_absskew: 1 }
+      - name: ev_skewpos_gt_skewneg
+        weights: { cue_skewpos_ev: 1, cue_skewneg_ev: -1 }
+      - name: sd_skewpos_gt_skewneg
+        weights: { cue_skewpos_sd: 1, cue_skewneg_sd: -1 }
+
+
+  # ---------------------------------------------------------
+  # GLM 4 (actual durations)
+  # ---------------------------------------------------------
+  glm04_outcome_by_valence_mumford_sug:
+    description: "GLM 4 (outcome split by win/loss) with boxcars at the true event durations. See sign-flip note for the loss magnitude regressor."
+    task: "SkewedGambling"
+    fsl: *legacy_fsl   # settings these designs were built with (see utils/glm_settings.R)
+
+    evs:
+      - name: cue_constant
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: 1
+        scale: false
+
+      - name: cue_ev
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: EV
+        scale: true
+
+      - name: cue_sd
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: sd
+        scale: true
+
+      - name: cue_skew
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: Skew
+        scale: true
+
+      - name: choice_constant
+        onset: choise_gamble.started
+        duration: choise_gamble.rt
+        value: 1
+        scale: false
+
+      - name: spin_constant
+        onset: background_spinning_wheel.started
+        duration: "backgroung_outcome_routine.started - background_spinning_wheel.started"
+        value: 1
+        scale: false
+
+      - name: outcome_win_constant
+        onset: animation_outcome_routine.started
+        duration: 3
+        value: 1
+        scale: false
+        filter: {column: gainsThisRound, condition: ">", threshold: 0}
+
+      - name: outcome_win_magnitude
+        onset: animation_outcome_routine.started
+        duration: 3
+        value: gainsThisRound
+        scale: true
+        filter: {column: gainsThisRound, condition: ">", threshold: 0}
+
+      - name: outcome_loss_constant
+        onset: animation_outcome_routine.started
+        duration: 3
+        value: 1
+        scale: false
+        filter: {column: gainsThisRound, condition: "<", threshold: 0}
+
+      # SIGN-FLIPPED: raw gainsThisRound here equals -|loss|
+      - name: outcome_loss_magnitude
+        onset: animation_outcome_routine.started
+        duration: 3
+        value: gainsThisRound
+        scale: true
+        filter: {column: gainsThisRound, condition: "<", threshold: 0}
+
+      - name: total_feedback_constant
+        onset: feedback_total_outcome.started
+        duration: 1.5
+        value: 1
+        scale: false
+
+      - name: total_feedback_gainstotal
+        onset: feedback_total_outcome.started
+        duration: 1.5
+        value: gainsTotal
+        scale: true
+
+      - name: excitement_constant
+        onset: background_excitement_routine.started
+        duration: 3.5
+        value: 1
+        scale: false
+
+      - name: excitement_pm
+        onset: background_excitement_routine.started
+        duration: 3.5
+        value: Excitement_Rating
+        scale: true
+
+      - name: frustration_constant
+        onset: background_frustration_routine.started
+        duration: 3.5
+        value: 1
+        scale: false
+
+      - name: frustration_pm
+        onset: background_frustration_routine.started
+        duration: 3.5
+        value: frustration_Rating
+        scale: true
+
+      - name: control_constant
+        onset: background_control_routine.started
+        duration: 3.5
+        value: 1
+        scale: false
+
+      - name: control_pm
+        onset: background_control_routine.started
+        duration: 3.5
+        value: contrlo_Rating
+        scale: true
+
+    contrasts:
+      - name: outcome_win_gt_loss
+        weights: { outcome_win_constant: 1, outcome_loss_constant: -1 }
+      - name: magnitude_win
+        weights: { outcome_win_magnitude: 1 }
+      # weight -1 undoes the sign flip: raw gain = -|loss| in this split
+      - name: magnitude_loss
+        weights: { outcome_loss_magnitude: -1 }
+      - name: magnitude_win_gt_loss
+        weights: { outcome_win_magnitude: 1, outcome_loss_magnitude: 1 }
+  
+# ----------------------------------- Sanity Check GLM ----------------------------------------- #
+  
+  # ---------------------------------------------------------
+  # SANITY CHECK GLM
+  # ---------------------------------------------------------
+  sanity_check:
+    description: "Minimal GLM model for pipeline testing: cue_constant, button_press, outcome_parametric, outcome_constant"
+    task: "SkewedGambling"
+    fsl: *legacy_fsl   # settings these designs were built with (see utils/glm_settings.R)
+
+    evs:
+
+      # -----------------------------
+      # Cue Constant
+      # -----------------------------
+      - name: cue_constant
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: 1
+        scale: false
+
+      # -----------------------------
+      # Button Press
+      # onset = choise_gamble.started + choise_gamble.rt
+      # -----------------------------
+      - name: button_press
+        onset: "choise_gamble.started + choise_gamble.rt"
+        duration: 0
+        value: 1
+        scale: false
+
+      # -----------------------------
+      # Outcome Parametric
+      # -----------------------------
+      - name: outcome_parametric
+        onset: animation_outcome_routine.started
+        duration: 0
+        value: gainsThisRound
+        scale: true
+
+      # -----------------------------
+      # Outcome Constant (event)
+      # duration = 3 ; strength = 1
+      # -----------------------------
+      - name: outcome_constant
+        onset: animation_outcome_routine.started
+        duration: 3
+        value: 1
+        scale: false
+
+    # Optional. Identity contrasts (one per EV, in EV order) are always emitted
+    # first, so cope1..cope4 keep their meaning; these are appended after them.
+    # Weights are given by EV name; unnamed EVs get 0.
+    contrasts:
+      - name: param_gt_const
+        weights: { outcome_parametric: 1, outcome_constant: -1 }
+      - name: cue_gt_button
+        weights: { cue_constant: 1, button_press: -1 }
+
+  
+
+# ----------------------------- Craving Decoding Models ----------------------------- #
+
+# ---------------------------------------------------------
+  # MODEL 1 — DECODING CRAVING MODEL 01
+  # ---------------------------------------------------------
+  decoding_craving_model01:
+    description: "Decoding model for craving analysis: cue_constant per trial (for trial-wise MVPA), outcome_parametric (single regressor per run)"
+    task: "SkewedGambling"
+    fsl: *legacy_fsl   # settings these designs were built with (see utils/glm_settings.R)
+
+    evs:
+
+      # -----------------------------
+      # Cue Constant (per trial)
+      # -----------------------------
+      - name: cue_constant
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: 1
+        scale: false
+        per_trial: true
+
+      # -----------------------------
+      # Outcome Parametric
+      # -----------------------------
+      - name: outcome_parametric
+        onset: animation_outcome_routine.started
+        duration: 0
+        value: gainsThisRound
+        scale: true
+
+
+# ---------------------------------------------------------
+  # MODEL 2 — DECODING CRAVING MODEL 02
+  # ---------------------------------------------------------
+
+  # Add to glm_models.yml
+
+  decoding_outcome_model02:
+    description: "Decoding model for outcome: per-trial outcome boxcar (3s, amplitude=1), cue constant as nuisance"
+    task: "SkewedGambling"
+    fsl: *legacy_fsl   # settings these designs were built with (see utils/glm_settings.R)
+    
+    evs:
+      # Cue constant (nuisance regressor)
+      - name: cue_constant
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: 1
+        scale: false
+        per_trial: false
+      
+      # Outcome per trial (boxcar for decoding)
+      - name: outcome_constant
+        onset: animation_outcome_routine.started
+        duration: 3
+        value: 1
+        scale: false
+        per_trial: true   # One regressor per trial
+
+
+# ############################################################################
+# TIGER PREREGISTERED GLMs (tiger_glm_spec.md)
+#
+#   tiger_glm1   moments at the cue (confirmatory)
+#   tiger_glm2   as GLM 1 without loss probability (control)
+#   tiger_glm3   cue split by skew sign, |Skew| within each half (confirmatory)
+#   tiger_glm4   GLM 1 + latent mood at the cue (confirmatory)
+#   tiger_glm5   cue split by choice (exploratory)
+#   tiger_glm6   outcome split by valence, |Outcome| within each (exploratory)
+#   tiger_glm_trialwise_cue   one cue regressor per trial (craving signature)
+#
+# Conventions (spec sections 3-5):
+#   * every event at its actual duration: cue 3 s, choice = RT, spin = button
+#     press -> wheel stop (outcome routine), outcome 3 s, total earnings 1.5 s,
+#     rating screens 3.5 s
+#   * total earnings screen: constant + total-gains PM (gainsTotal) in every
+#     tiger model; NOT in the preregistration (spec Table 2 has the
+#     constant only), added on request; tested only in tiger_glm1 (cope 6)
+#   * every parametric modulator has a constant at the same onset and duration
+#   * scale: true = mean-centred within run; split EVs are centred within each
+#     half (the filter is applied before centring)
+#   * EV, Variance (= sd^2, from the task's sd column) and Skew come straight
+#     from the behavioural file; |Skew| and |Outcome| are abs() of the columns;
+#     loss_prob is derived (sum of the probabilities of the negative outcomes)
+#   * rating modulators with zero variance in a run are dropped for that run
+#     (drop_if_constant); the run is kept
+#   * FEAT settings come from the defaults in utils/glm_settings.R (50 s HPF,
+#     no derivatives, 5 mm, no registration, named contrasts only)
+#   * pass/reject trials have no spin/outcome/total-earnings rows, so those EVs
+#     contain accepted trials only without any filter
+#
+# The shared events are defined once (YAML anchors in tiger_glm1) and reused by
+# alias, so the shared block cannot drift between models.
+# ############################################################################
+
+  # ---------------------------------------------------------
+  # tiger_glm1 -- moment encoding at the cue (confirmatory)
+  # ---------------------------------------------------------
+  tiger_glm1:
+    description: "Tiger GLM 1 (confirmatory): cue constant + EV, Variance, Skew, loss probability; outcome constant + signed outcome; choice, spin, total earnings; three rating screens each with constant + score."
+    task: "SkewedGambling"
+
+    evs:
+      # ---- Cue (3 s) ----
+      - &cue_constant
+        name: cue_constant
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: 1
+        scale: false
+
+      - &cue_ev
+        name: cue_ev
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: EV
+        scale: true
+
+      - &cue_variance
+        name: cue_variance
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: sd
+        transform: square
+        scale: true
+
+      - &cue_skew
+        name: cue_skew
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: Skew
+        scale: true
+
+      - &cue_lossprob
+        name: cue_lossprob
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: loss_prob
+        scale: true
+
+      # ---- Choice (boxcar = RT, all trials) ----
+      - &choice
+        name: choice
+        onset: choise_gamble.started
+        duration: choise_gamble.rt
+        value: 1
+        scale: false
+
+      # ---- Spin (accepted trials): button press -> wheel stop ----
+      # choice_press = choise_gamble.started + choise_gamble.rt (derived in
+      # make_regressors_from_yaml.R). Starts at the press, as the spec defines
+      # it, not when the wheel appears (~0.7 s later). Pass trials have no
+      # outcome-routine time, so they drop out without a filter.
+      - &spin
+        name: spin
+        onset: choice_press
+        duration: "backgroung_outcome_routine.started - choice_press"
+        value: 1
+        scale: false
+
+      # ---- Outcome (3 s, accepted trials) ----
+      - &outcome_constant
+        name: outcome_constant
+        onset: animation_outcome_routine.started
+        duration: 3
+        value: 1
+        scale: false
+
+      - &outcome_signed
+        name: outcome_signed
+        onset: animation_outcome_routine.started
+        duration: 3
+        value: gainsThisRound
+        scale: true
+
+      # ---- Total earnings (1.5 s): constant + total-gains PM ----
+      - &total_earnings
+        name: total_earnings
+        onset: feedback_total_outcome.started
+        duration: 1.5
+        value: 1
+        scale: false
+
+      # total gains (cumulative total shown on that screen); not in the
+      # preregistration, added on request: in every tiger model; tested only
+      # in tiger_glm1 (cope 6)
+      - &total_gains
+        name: total_gains
+        onset: feedback_total_outcome.started
+        duration: 1.5
+        value: gainsTotal
+        scale: true
+
+      # ---- Rating screens (3.5 s), each constant + score ----
+      - &excitement_constant
+        name: excitement_constant
+        onset: background_excitement_routine.started
+        duration: 3.5
+        value: 1
+        scale: false
+
+      - &excitement_score
+        name: excitement_score
+        onset: background_excitement_routine.started
+        duration: 3.5
+        value: Excitement_Rating
+        scale: true
+        drop_if_constant: true
+
+      - &frustration_constant
+        name: frustration_constant
+        onset: background_frustration_routine.started
+        duration: 3.5
+        value: 1
+        scale: false
+
+      - &frustration_score
+        name: frustration_score
+        onset: background_frustration_routine.started
+        duration: 3.5
+        value: frustration_Rating
+        scale: true
+        drop_if_constant: true
+
+      - &control_constant
+        name: control_constant
+        onset: background_control_routine.started
+        duration: 3.5
+        value: 1
+        scale: false
+
+      - &control_score
+        name: control_score
+        onset: background_control_routine.started
+        duration: 3.5
+        value: contrlo_Rating
+        scale: true
+        drop_if_constant: true
+
+    contrasts:
+      - {name: glm1_ev,       weights: {cue_ev: 1}}
+      - {name: glm1_variance, weights: {cue_variance: 1}}
+      - {name: glm1_skew,     weights: {cue_skew: 1}}
+      - {name: glm1_lossprob, weights: {cue_lossprob: 1}}
+      - {name: glm1_outcome,  weights: {outcome_signed: 1}}
+      - {name: glm1_totalgains, weights: {total_gains: 1}}   # not preregistered (added on request)
+
+
+  # ---------------------------------------------------------
+  # tiger_glm2 -- as GLM 1 without loss probability (control)
+  # ---------------------------------------------------------
+  tiger_glm2:
+    description: "Tiger GLM 2 (control): GLM 1 with loss probability removed from the cue modulators."
+    task: "SkewedGambling"
+
+    evs:
+      - *cue_constant
+      - *cue_ev
+      - *cue_variance
+      - *cue_skew
+      - *choice
+      - *spin
+      - *outcome_constant
+      - *outcome_signed
+      - *total_earnings
+      - *total_gains
+      - *excitement_constant
+      - *excitement_score
+      - *frustration_constant
+      - *frustration_score
+      - *control_constant
+      - *control_score
+
+    contrasts:
+      - {name: glm2_skew, weights: {cue_skew: 1}}
+
+
+  # ---------------------------------------------------------
+  # tiger_glm3 -- cue split by skew sign, with loss probability (confirmatory)
+  # Positive half is Skew >= 0: the one Skew = 0.00 gamble per participant goes
+  # there (decision recorded in README_tiger_glms.md).
+  # Within the negative half, larger |Skew| = more negatively skewed.
+  # ---------------------------------------------------------
+  tiger_glm3:
+    description: "Tiger GLM 3 (confirmatory): cue split by skew sign (Skew >= 0 / < 0), each half with constant + EV, Variance, |Skew|, loss probability."
+    task: "SkewedGambling"
+
+    evs:
+      # ---- Cue, positive skew (Skew >= 0) ----
+      - {name: cue_skewpos_constant, onset: pie_chart_with_values.started, duration: 3, value: 1,         scale: false, filter: {column: Skew, condition: ">=", threshold: 0}}
+      - {name: cue_skewpos_ev,       onset: pie_chart_with_values.started, duration: 3, value: EV,        scale: true,  filter: {column: Skew, condition: ">=", threshold: 0}}
+      - {name: cue_skewpos_variance, onset: pie_chart_with_values.started, duration: 3, value: sd, transform: square, scale: true, filter: {column: Skew, condition: ">=", threshold: 0}}
+      - {name: cue_skewpos_absskew,  onset: pie_chart_with_values.started, duration: 3, value: Skew, transform: abs, scale: true,   filter: {column: Skew, condition: ">=", threshold: 0}}
+      - {name: cue_skewpos_lossprob, onset: pie_chart_with_values.started, duration: 3, value: loss_prob, scale: true,  filter: {column: Skew, condition: ">=", threshold: 0}}
+
+      # ---- Cue, negative skew (Skew < 0) ----
+      - {name: cue_skewneg_constant, onset: pie_chart_with_values.started, duration: 3, value: 1,         scale: false, filter: {column: Skew, condition: "<", threshold: 0}}
+      - {name: cue_skewneg_ev,       onset: pie_chart_with_values.started, duration: 3, value: EV,        scale: true,  filter: {column: Skew, condition: "<", threshold: 0}}
+      - {name: cue_skewneg_variance, onset: pie_chart_with_values.started, duration: 3, value: sd, transform: square, scale: true, filter: {column: Skew, condition: "<", threshold: 0}}
+      - {name: cue_skewneg_absskew,  onset: pie_chart_with_values.started, duration: 3, value: Skew, transform: abs, scale: true,   filter: {column: Skew, condition: "<", threshold: 0}}
+      - {name: cue_skewneg_lossprob, onset: pie_chart_with_values.started, duration: 3, value: loss_prob, scale: true,  filter: {column: Skew, condition: "<", threshold: 0}}
+
+      - *choice
+      - *spin
+      - *outcome_constant
+      - *outcome_signed
+      - *total_earnings
+      - *total_gains
+      - *excitement_constant
+      - *excitement_score
+      - *frustration_constant
+      - *frustration_score
+      - *control_constant
+      - *control_score
+
+    contrasts:
+      - {name: glm3_absskew_pos, weights: {cue_skewpos_absskew: 1}}
+      - {name: glm3_absskew_neg, weights: {cue_skewneg_absskew: 1}}
+
+
+  # ---------------------------------------------------------
+  # tiger_glm4 -- latent mood (confirmatory)
+  # latent_mood is E_t at the cue of trial t, joined from the file named in
+  # tiger_basic_glms_craving.yml (latent_mood_file). Refuses to build without it.
+  # ---------------------------------------------------------
+  tiger_glm4:
+    description: "Tiger GLM 4 (confirmatory): GLM 1 plus latent mood (E_t) as a cue modulator."
+    task: "SkewedGambling"
+
+    evs:
+      - *cue_constant
+      - *cue_ev
+      - *cue_variance
+      - *cue_skew
+      - *cue_lossprob
+      - name: cue_latentmood
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: latent_mood
+        scale: true
+      - *choice
+      - *spin
+      - *outcome_constant
+      - *outcome_signed
+      - *total_earnings
+      - *total_gains
+      - *excitement_constant
+      - *excitement_score
+      - *frustration_constant
+      - *frustration_score
+      - *control_constant
+      - *control_score
+
+    contrasts:
+      - {name: glm4_latentmood, weights: {cue_latentmood: 1}}
+
+
+  # ---------------------------------------------------------
+  # tiger_glm5 -- cue split by choice (exploratory)
+  # ---------------------------------------------------------
+  tiger_glm5:
+    description: "Tiger GLM 5 (exploratory): cue split by choice (accepted / rejected), each half with constant + EV, Variance, Skew, loss probability."
+    task: "SkewedGambling"
+
+    evs:
+      # ---- Cue, accepted (gamble_or_not == 1) ----
+      - {name: cue_accept_constant, onset: pie_chart_with_values.started, duration: 3, value: 1,         scale: false, filter: {column: gamble_or_not, condition: "==", threshold: 1}}
+      - {name: cue_accept_ev,       onset: pie_chart_with_values.started, duration: 3, value: EV,        scale: true,  filter: {column: gamble_or_not, condition: "==", threshold: 1}}
+      - {name: cue_accept_variance, onset: pie_chart_with_values.started, duration: 3, value: sd, transform: square, scale: true, filter: {column: gamble_or_not, condition: "==", threshold: 1}}
+      - {name: cue_accept_skew,     onset: pie_chart_with_values.started, duration: 3, value: Skew,      scale: true,  filter: {column: gamble_or_not, condition: "==", threshold: 1}}
+      - {name: cue_accept_lossprob, onset: pie_chart_with_values.started, duration: 3, value: loss_prob, scale: true,  filter: {column: gamble_or_not, condition: "==", threshold: 1}}
+
+      # ---- Cue, rejected (gamble_or_not == 0) ----
+      - {name: cue_reject_constant, onset: pie_chart_with_values.started, duration: 3, value: 1,         scale: false, filter: {column: gamble_or_not, condition: "==", threshold: 0}}
+      - {name: cue_reject_ev,       onset: pie_chart_with_values.started, duration: 3, value: EV,        scale: true,  filter: {column: gamble_or_not, condition: "==", threshold: 0}}
+      - {name: cue_reject_variance, onset: pie_chart_with_values.started, duration: 3, value: sd, transform: square, scale: true, filter: {column: gamble_or_not, condition: "==", threshold: 0}}
+      - {name: cue_reject_skew,     onset: pie_chart_with_values.started, duration: 3, value: Skew,      scale: true,  filter: {column: gamble_or_not, condition: "==", threshold: 0}}
+      - {name: cue_reject_lossprob, onset: pie_chart_with_values.started, duration: 3, value: loss_prob, scale: true,  filter: {column: gamble_or_not, condition: "==", threshold: 0}}
+
+      - *choice
+      - *spin
+      - *outcome_constant
+      - *outcome_signed
+      - *total_earnings
+      - *total_gains
+      - *excitement_constant
+      - *excitement_score
+      - *frustration_constant
+      - *frustration_score
+      - *control_constant
+      - *control_score
+
+    contrasts:
+      - {name: glm5_ev_acc_gt_rej,       weights: {cue_accept_ev: 1,       cue_reject_ev: -1}}
+      - {name: glm5_variance_acc_gt_rej, weights: {cue_accept_variance: 1, cue_reject_variance: -1}}
+      - {name: glm5_skew_acc_gt_rej,     weights: {cue_accept_skew: 1,     cue_reject_skew: -1}}
+      - {name: glm5_lossprob_acc_gt_rej, weights: {cue_accept_lossprob: 1, cue_reject_lossprob: -1}}
+      - {name: glm5_cue_acc_gt_rej,      weights: {cue_accept_constant: 1, cue_reject_constant: -1}}
+
+
+  # ---------------------------------------------------------
+  # tiger_glm6 -- outcome split by valence (exploratory)
+  # The cue block is GLM 1's; its four contrasts are appended after the
+  # preregistered outcome contrasts ("can be tested with the same contrasts").
+  # ---------------------------------------------------------
+  tiger_glm6:
+    description: "Tiger GLM 6 (exploratory): GLM 1 cue; outcome split by valence (win / loss), each with constant + |Outcome|."
+    task: "SkewedGambling"
+
+    evs:
+      - *cue_constant
+      - *cue_ev
+      - *cue_variance
+      - *cue_skew
+      - *cue_lossprob
+      - *choice
+      - *spin
+      # ---- Outcome, wins (gainsThisRound > 0) ----
+      - {name: outcome_win_constant,   onset: animation_outcome_routine.started, duration: 3, value: 1,              scale: false, filter: {column: gainsThisRound, condition: ">", threshold: 0}}
+      - {name: outcome_win_absoutcome, onset: animation_outcome_routine.started, duration: 3, value: gainsThisRound, transform: abs, scale: true, filter: {column: gainsThisRound, condition: ">", threshold: 0}}
+      # ---- Outcome, losses (gainsThisRound < 0) ----
+      - {name: outcome_loss_constant,   onset: animation_outcome_routine.started, duration: 3, value: 1,              scale: false, filter: {column: gainsThisRound, condition: "<", threshold: 0}}
+      - {name: outcome_loss_absoutcome, onset: animation_outcome_routine.started, duration: 3, value: gainsThisRound, transform: abs, scale: true, filter: {column: gainsThisRound, condition: "<", threshold: 0}}
+      - *total_earnings
+      - *total_gains
+      - *excitement_constant
+      - *excitement_score
+      - *frustration_constant
+      - *frustration_score
+      - *control_constant
+      - *control_score
+
+    contrasts:
+      - {name: glm6_win_gt_loss,      weights: {outcome_win_constant: 1, outcome_loss_constant: -1}}
+      - {name: glm6_absoutcome_win,   weights: {outcome_win_absoutcome: 1}}
+      - {name: glm6_absoutcome_loss,  weights: {outcome_loss_absoutcome: 1}}
+      - {name: glm6_ev,               weights: {cue_ev: 1}}
+      - {name: glm6_variance,         weights: {cue_variance: 1}}
+      - {name: glm6_skew,             weights: {cue_skew: 1}}
+      - {name: glm6_lossprob,         weights: {cue_lossprob: 1}}
+
+
+  # ---------------------------------------------------------
+  # tiger_glm_trialwise_cue -- input to the craving signature (spec section 9)
+  # GLM 1 with the cue constant and its four modulators replaced by one 3 s
+  # regressor per trial (51 per run). One contrast per trial, nothing else.
+  # ---------------------------------------------------------
+  tiger_glm_trialwise_cue:
+    description: "Tiger trial-wise model: one 3 s cue regressor per trial (51 per run) plus the GLM 1 non-cue regressors; one contrast per trial."
+    task: "SkewedGambling"
+
+    evs:
+      - name: cue_trial
+        onset: pie_chart_with_values.started
+        duration: 3
+        value: 1
+        scale: false
+        per_trial: true
+      - *choice
+      - *spin
+      - *outcome_constant
+      - *outcome_signed
+      - *total_earnings
+      - *total_gains
+      - *excitement_constant
+      - *excitement_score
+      - *frustration_constant
+      - *frustration_score
+      - *control_constant
+      - *control_score

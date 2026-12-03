@@ -1,0 +1,47 @@
+# --- OS / editor ---
+.DS_Store
+._*
+.vscode/
+.idea/
+.claude/
+.~lock.*
+.Rhistory
+.RData
+.Rproj.user/
+
+# --- Python / envs ---
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.conda/
+.venv/
+venv/
+
+# --- Local config (copy the *.example files) ---
+config/paths.yml
+config/paths.sh
+
+# --- Run outputs, logs, plans ---
+*.out
+*.err
+*.log
+slurm_*
+_slurm_logs/
+_lists/
+logs/
+plans/
+work/
+*.pkl
+*.html
+
+# --- Data (never commit imaging or participant data) ---
+*.nii
+*.nii.gz
+*.mif
+*.dcm
+*.csv
+*.tsv
+!**/example_*.tsv
+
+# Header-only config files the pipeline needs
+!fmri/04_glm/00_configs/run_exclusions.tsv

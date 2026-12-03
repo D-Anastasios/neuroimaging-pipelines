@@ -1,0 +1,4 @@
+subject	behav_file	block	bids_run	confirmed	note
+CXX	CXX_task_isi_fmri_<session-A>.csv	0	run-01	no	first file, block 0
+CXX	CXX_task_isi_fmri_<session-B>.csv	0	run-02	no	restart file, block 0
+CXX	CXX_task_isi_fmri_<session-B>.csv	1	run-03	no	restart file, block 1

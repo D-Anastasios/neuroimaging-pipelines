@@ -1,0 +1,13 @@
+{
+  "dwi": {
+    "datatype": "dwi",
+    "suffix": "dwi",
+    "session": "S01",
+    "acquisition": "b2700",
+    "part": null
+  },
+  "t1w": {
+    "datatype": "anat",
+    "suffix": "T1w"
+  }
+}

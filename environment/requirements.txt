@@ -1,0 +1,24 @@
+# Python dependencies used across the fMRI and DWI pipelines.
+# Imaging tools (FSL, MRtrix3, ANTs, FreeSurfer) and containers: see containers.md
+numpy
+pandas
+scipy
+nibabel
+nilearn
+matplotlib
+plotly
+pyyaml
+pydicom
+tqdm
+openpyxl
+heudiconv==1.1.0
+tedana            # multi-echo denoising (run with the RobustICA option)
+robustica
+dipy>=1.10        # WMTI (dki_micro)
+dmri-amico        # NODDI (imported as `amico`)
+# notebooks / HTML rendering
+jupyter
+ipywidgets
+nbformat
+nbconvert
+nbclient

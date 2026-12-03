@@ -1,0 +1,75 @@
+# =============================================================================
+# tiger_basic_glms_craving.yml
+# =============================================================================
+# Analysis-level settings for the preregistered Tiger gambling-task GLMs
+# (tiger_glm1 ... tiger_glm6, tiger_glm_trialwise_cue). See tiger_glm_spec.md
+# and README_tiger_glms.md.
+#
+# Read by submit_tiger_glms.sh through utils/tiger_config.py. The model
+# definitions themselves live in glm_models.yml; the confound sets in
+# confound_sets.yml. This file only says WHICH of them, for WHOM, and how.
+#
+# Named after the analysis so that later analyses (e.g. the Tiger individual
+# differences paper) get their own file next to it instead of editing this one.
+# =============================================================================
+
+analysis: tiger_basic_glms_craving
+
+task: SkewedGambling
+session: S01
+runs: [run-01, run-02, run-03]
+
+models:
+  - tiger_glm1
+  - tiger_glm2
+  - tiger_glm3
+  - tiger_glm4
+  - tiger_glm5
+  - tiger_glm6
+  - tiger_glm_trialwise_cue
+
+# -----------------------------------------------------------------------------
+# Samples. A sample is a set of participants read from BIDS participants.tsv,
+# not from the folder prefix (G15's behavioural folder holds a C15 file, so the
+# prefix is not trustworthy).
+# -----------------------------------------------------------------------------
+default_sample: controls
+samples:
+  controls:
+    participants_tsv: data/bids/participants.tsv
+    column: group
+    value: control
+
+# -----------------------------------------------------------------------------
+# Pipeline options (tiger_glm_spec.md section 6).
+#   1: MPPCA + fMRIPrep-ME optimally combined MNI data; 12 motion + 5 combined
+#      aCompCor + tedana rejected components orthogonalised against accepted.
+#   2: vanilla fMRIPrep MNI data; 12 motion + 5 combined aCompCor.
+# Both are on the native 2.5 mm MNI152NLin2009cAsym grid (62x77x66).
+# -----------------------------------------------------------------------------
+options:
+  "1": {pipeline: mppca_optcom, confset: motion12_acompcor5_tedorth}
+  "2": {pipeline: vanilla,      confset: motion12_acompcor5}
+
+# -----------------------------------------------------------------------------
+# Inputs and per-run handling (paths relative to the project root)
+# -----------------------------------------------------------------------------
+# Per-trial latent mood E_t (computed upstream). Columns:
+#   subject  (C01 or sub-C01), run (1-3 or run-01), trial (1-51 within run),
+#   latent_mood (E_t at the cue of trial t, i.e. after the outcome of t-1)
+# tiger_glm4 refuses to build until this file exists.
+latent_mood_file: data/behavioural_derived/latent_mood/latent_mood.tsv
+
+# Runs dropped at QC, for every model (subject, run, reason).
+run_exclusions: code/04_glm/00_configs/run_exclusions.tsv
+
+# Behavioural block -> BIDS run, only for participants whose task is split over
+# several behavioural files (restarts). Rows count only when confirmed == yes.
+# (local, not in git: start from example_behav_run_map.tsv)
+behav_run_map: code/04_glm/00_configs/behav_run_map.tsv
+
+# Rating modulator (excitement / frustration / control score) with zero
+# variance in a run:
+#   drop       -> column left out of that run's design (preregistration, sec. 8)
+#   keep_zero  -> written as an all-zero EV (FSL runs; it warns rank-deficient)
+zero_variance_rating_pm: drop

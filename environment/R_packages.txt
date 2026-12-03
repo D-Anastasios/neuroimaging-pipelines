@@ -1,0 +1,12 @@
+# R packages used by the GLM design builder (04_glm) and behavioural log checks
+optparse
+yaml
+readr
+dplyr
+tidyr
+stringr
+glue
+lubridate
+tidyverse
+pacman
+fslr

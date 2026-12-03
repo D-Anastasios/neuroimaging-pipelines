@@ -1,0 +1,344 @@
+
+# =============================================================================
+# confound_sets.yml
+# =============================================================================
+# Description:
+#   This YAML file defines *confound sets* for first-level GLM analysis.
+#   Each confound set specifies:
+#       • Which confound regressors to include (motion, derivatives, powers,
+#         CompCor, cosines, etc.)
+#       • Whether to include a scrubbing regressor
+#       • How scrubbing is computed (DVARS + FD thresholds)
+#       • Optional temporal expansion of scrubbed volumes
+#
+#   The file is read by:  make_confounds_from_yaml.R
+#
+#   This makes confound extraction fully modular. Adding new sets or changing
+#   their composition requires *no modification to the R code*.
+#
+# -----------------------------------------------------------------------------
+# Usage:
+#   Choose the confound set in the R script via:
+#
+#       --confset <name>
+#
+#   Examples:
+#       --confset full_set
+#       --confset simple_tedana_set
+#
+#   The R script will:
+#       1) Load fMRIPrep confound TSVs
+#       2) Apply scrubbing based on the rules defined below
+#       3) Extract listed confound columns
+#       4) Output a GLM-ready TSV into:
+#              GLMs/gambling_task/confounds/<pipeline>/<task>/
+#.    Example:
+# Rscript make_confounds_from_yaml.R \
+#     --pipeline fmriprep_me \
+#     --task SkewedGambling \
+#     --yaml $TIGER_ROOT/code/04_glm/00_configs/confound_sets.yml \
+#     --confset simple_tedana_set
+#
+#
+#
+# -----------------------------------------------------------------------------
+# Scrubbing parameters:
+#
+#   scrubbing:
+#     use: true/false
+#         Enable or disable scrubbing entirely.
+#
+#     use_dvars: true
+#         Use DVARS-based censoring.
+#         DVARS threshold is computed internally as:
+#              max( 90th percentile per run, 1.5 )
+#         (1.5 = fMRIPrep's recommended SD guard)
+#
+#     use_fd: true
+#         Use framewise displacement (FD) censoring.
+#
+#     fd_threshold: 0.5
+#         FD cutoff in mm (0.5 is standard).
+#
+#     nbefore, nafter:
+#         Temporal expansion of scrubbed volumes.
+#         Example:
+#             nbefore: 1, nafter: 2
+#         Scrubs volumes: (t-1, t, t+1, t+2).
+#         In ME-ICA pipelines, 0/0 is typical.
+#
+# -----------------------------------------------------------------------------
+# Column selection:
+#
+#   columns:
+#     include_motion_outliers: true/false
+#         Include the scrubbing column "scrub_10percDVARS_FD".
+#
+#     include:
+#         A list of confound names to include as columns in the output TSV.
+#         Must match columns in fMRIPrep's confounds_timeseries.tsv.
+#
+# Notes:
+#   • All confound sets below use DVARS+FD scrubbing.
+#   • `dvars_source` and `dvars_absolute` from older versions are removed.
+#   • You can define additional confound sets for new models or pipelines.
+#
+# Created by:
+#     Anastasios Dadiotis (2025)
+#     with assistance from ChatGPT (Neuroimaging / GLM pipeline design)
+#
+# =============================================================================
+
+confound_sets:
+
+# -----------------------------------------------------------------------------
+# 1. FULL SET  — original (extended) confound model
+#    Includes:
+#       • 24 motion parameters (6 + derivatives + squared terms)
+#       • 10 CompCor components (5 CSF + 5 WM)
+#       • 5 cosine drift terms (low-frequency)
+#       • Scrubbing (DVARS + FD)
+# -----------------------------------------------------------------------------
+
+  full_set:
+    description: "Motion 24p + WM/CSF CompCor + 5 cosines + scrubbing (DVARS+FD)."
+    scrubbing:
+      use: true
+      use_dvars: true
+      use_fd: true
+      fd_threshold: 0.5
+      nbefore: 0
+      nafter: 0
+
+    columns:
+      include_motion_outliers: true
+      include:
+
+        # Translation
+        - trans_x
+        - trans_y
+        - trans_z
+        - trans_x_derivative1
+        - trans_y_derivative1
+        - trans_z_derivative1
+        - trans_x_power2
+        - trans_y_power2
+        - trans_z_power2
+
+        # Rotation
+        - rot_x
+        - rot_y
+        - rot_z
+        - rot_x_derivative1
+        - rot_y_derivative1
+        - rot_z_derivative1
+        - rot_x_power2
+        - rot_y_power2
+        - rot_z_power2
+
+        # CSF CompCor (first 5)
+        - c_comp_cor_00
+        - c_comp_cor_01
+        - c_comp_cor_02
+        - c_comp_cor_03
+        - c_comp_cor_04
+
+        # WM CompCor (first 5)
+        - w_comp_cor_00
+        - w_comp_cor_01
+        - w_comp_cor_02
+        - w_comp_cor_03
+        - w_comp_cor_04
+
+        # Cosine drift terms
+        - cosine00
+        - cosine01
+        - cosine02
+        - cosine03
+        - cosine04
+
+
+
+# -----------------------------------------------------------------------------
+# 3. SIMPLE TEDANA SET (NO SCRUBBING) — motion-only variant
+#
+#    Includes:
+#       • 12 classic motion parameters (6 + derivatives)
+#       • NO scrubbing (no DVARS/FD outlier regressor)
+#       • No CompCor, no powers, no cosines
+#
+#    Rationale:
+#      Use this to test whether censoring/outlier modeling is hurting sensitivity
+#      (e.g., by reducing DOF or absorbing true signal), especially after ME-ICA.
+# -----------------------------------------------------------------------------
+
+  simple_tedana_set:
+    description: "12 classic motion parameters; NO scrubbing; no CompCor, no cosines."
+    scrubbing:
+      use: false        # <-- master switch OFF
+      use_dvars: false  
+      use_fd: false     
+      fd_threshold: 0.5
+      nbefore: 0
+      nafter: 0
+
+    columns:
+      include_motion_outliers: false   # <-- don't request scrub regressor
+      include:
+
+        # Translation
+        - trans_x
+        - trans_y
+        - trans_z
+        - trans_x_derivative1
+        - trans_y_derivative1
+        - trans_z_derivative1
+
+        # Rotation
+        - rot_x
+        - rot_y
+        - rot_z
+        - rot_x_derivative1
+        - rot_y_derivative1
+        - rot_z_derivative1
+
+# -----------------------------------------------------------------------------
+# 4. SIMPLE TEDANA + aCompCor SET (NO SCRUBBING) — ME-ICA plus anatomical CompCor
+#
+#    Includes:
+#       • 12 classic motion parameters (6 + derivatives)
+#       • 5 aCompCor components from the COMBINED WM+CSF mask (a_comp_cor_*)
+#       • NO scrubbing (no DVARS/FD outlier regressor)
+#       • No powers, no cosines
+#
+#    Rationale:
+#      ME-ICA is structurally blind to spatially diffuse physiological noise:
+#      respiration, CO2 and slow vascular oscillations are genuine blood
+#      oxygenation changes, so they are TE-dependent and tedana accepts them as
+#      signal. Three independent benchmarks converge on adding a second,
+#      anatomically-defined stage after ME-ICA — Beckers et al. (2022), the only
+#      dedicated test, concludes ME-ICA "is best post-processed... with a method
+#      such as aCompCor"; Zhai et al. (2026) find ICA-only insufficient with
+#      motion+aCompCor the largest single gain; every top-ranked pipeline in
+#      Constable et al. (2026) has a second stage.
+#      Use this to test whether 5 aCompCor components buy sensitivity over
+#      simple_tedana_set, at a cost of only 5 DoF.
+#
+#    Notes:
+#      • Mask provenance is encoded in the column PREFIX in this fMRIPrep
+#        version (verified against the JSON sidecar): a_comp_cor = combined,
+#        w_comp_cor = WM, c_comp_cor = CSF, t_comp_cor = tCompCor. The combined
+#        mask is used here because that is what "aCompCor" means in Behzadi
+#        (2007) and in the papers above. Do not mix a_ with w_/c_ — the combined
+#        components are not independent of the tissue-specific ones.
+#      • No cosines: FEAT high-passes at 128 s (temphp_yn=1, paradigm_hp=128)
+#        and fMRIPrep computes aCompCor on a 128 s cosine basis, so the two
+#        already match. Adding cosines here would filter twice.
+# -----------------------------------------------------------------------------
+
+  simple_tedana_acompcor5:
+    description: "12 classic motion parameters + 5 aCompCor (combined WM+CSF mask); NO scrubbing; no powers, no cosines."
+    scrubbing:
+      use: false        # <-- master switch OFF
+      use_dvars: false
+      use_fd: false
+      fd_threshold: 0.5
+      nbefore: 0
+      nafter: 0
+
+    columns:
+      include_motion_outliers: false   # <-- don't request scrub regressor
+      include:
+
+        # Translation
+        - trans_x
+        - trans_y
+        - trans_z
+        - trans_x_derivative1
+        - trans_y_derivative1
+        - trans_z_derivative1
+
+        # Rotation
+        - rot_x
+        - rot_y
+        - rot_z
+        - rot_x_derivative1
+        - rot_y_derivative1
+        - rot_z_derivative1
+
+        # aCompCor — combined WM+CSF mask (first 5)
+        - a_comp_cor_00
+        - a_comp_cor_01
+        - a_comp_cor_02
+        - a_comp_cor_03
+        - a_comp_cor_04
+
+# -----------------------------------------------------------------------------
+# 5. MOTION 12 + aCompCor 5 — the same 17 columns as simple_tedana_acompcor5,
+#    under names that say what is in them. (simple_tedana_acompcor5 keeps its
+#    name because the existing robust_tedana designs and QC folders use it.)
+#
+#    motion12_acompcor5          -> pipeline `vanilla` (Option 2): raw data,
+#                                   vanilla fMRIPrep, no tedana.
+#    motion12_acompcor5_tedorth  -> pipeline `mppca_optcom` (Option 1): MPPCA +
+#                                   fMRIPrep-ME optimally combined MNI data, plus
+#                                   tedana's REJECTED components orthogonalised
+#                                   against its ACCEPTED components:
+#                                       R_orth = R - [1, A] lstsq([1, A], R)
+#                                   ("orthogonalize the noise components w.r.t. the
+#                                   accepted components",
+#                                   https://tedana.readthedocs.io/en/stable/denoising.html;
+#                                   same as tedana --tedort). Only the rejected
+#                                   components are orthogonalised; motion and
+#                                   aCompCor are identical to Option 2.
+#                                   The R script writes the 17 columns; then
+#                                   02_confounds/add_tedana_rejected.py appends the
+#                                   components (count varies per run) and writes a
+#                                   .json sidecar naming every column.
+#
+#    The column list is written once (YAML anchor) so the two sets cannot drift.
+# -----------------------------------------------------------------------------
+
+  motion12_acompcor5:
+    description: "12 motion (6 + derivatives) + 5 aCompCor (combined WM+CSF); no scrubbing, no cosines."
+    scrubbing:
+      use: false
+      use_dvars: false
+      use_fd: false
+      fd_threshold: 0.5
+      nbefore: 0
+      nafter: 0
+    columns:
+      include_motion_outliers: false
+      include: &motion12_acompcor5_cols
+        - trans_x
+        - trans_y
+        - trans_z
+        - trans_x_derivative1
+        - trans_y_derivative1
+        - trans_z_derivative1
+        - rot_x
+        - rot_y
+        - rot_z
+        - rot_x_derivative1
+        - rot_y_derivative1
+        - rot_z_derivative1
+        - a_comp_cor_00
+        - a_comp_cor_01
+        - a_comp_cor_02
+        - a_comp_cor_03
+        - a_comp_cor_04
+
+  motion12_acompcor5_tedorth:
+    description: "motion12_acompcor5 + tedana rejected components orthogonalised against accepted (appended by add_tedana_rejected.py)."
+    tedana_rejected: orthogonalized
+    scrubbing:
+      use: false
+      use_dvars: false
+      use_fd: false
+      fd_threshold: 0.5
+      nbefore: 0
+      nafter: 0
+    columns:
+      include_motion_outliers: false
+      include: *motion12_acompcor5_cols
