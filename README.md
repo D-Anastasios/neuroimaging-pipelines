@@ -1,6 +1,6 @@
 # Neuroimaging pipelines: multi-echo fMRI and multi-shell diffusion MRI
 
-End-to-end analysis pipelines I built during my PhD for a 3T MRI study. They take the data from raw DICOMs to group-level statistics. Everything runs on an HPC cluster as SLURM array jobs with containerized tools. Every stage has a **plan → submit → check** design, so a run can be inspected before submission and resumed after a failure.
+End-to-end analysis pipelines for a 3T MRI study. They take the data from raw DICOMs to group-level statistics. Everything runs on an HPC cluster as SLURM array jobs with containerized tools. Every stage has a **plan → submit → check** design, so a run can be inspected before submission and resumed after a failure.
 
 - **fMRI:** multi-echo BOLD (3 echoes, TR 1.5 s), one gambling task with 3 runs, plus naturalistic movie and emotion tasks
 - **DWI:** multi-shell diffusion (up to b = 2700) with a reverse-phase-encoded b0
